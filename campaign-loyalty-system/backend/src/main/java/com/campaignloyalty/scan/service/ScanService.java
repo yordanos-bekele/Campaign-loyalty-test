@@ -65,7 +65,8 @@ public class ScanService {
         this.rewardService = rewardService;
     }
 
-    public ScanResponse scan(String deviceId, String token, String ip, String userAgent) {
+    public ScanResponse scan(String deviceId, String token, String fullName, String phoneNumber, String ip,
+            String userAgent) {
         int effectiveMinScanGapMinutes = Math.max(0, minScanGapMinutes);
         int effectiveMaxDailyValidScans = Math.max(0, maxDailyValidScans);
         int effectiveRewardThreshold = rewardThreshold < 1 ? 10 : rewardThreshold;
@@ -96,9 +97,61 @@ public class ScanService {
 
         Customer customer = customerService.getRegisteredCustomerByDeviceId(deviceId);
         if (customer == null) {
+            if (!isBlank(phoneNumber) && customerService.findRegisteredCustomerByPhoneNumber(phoneNumber) != null) {
+                return rejectIdentityValidation(
+                        null,
+                        hotelId,
+                        token,
+                        ip,
+                        userAgent,
+                        RejectionReason.DEVICE_PHONE_MISMATCH,
+                        "This phone number is already registered to a different device. Please scan from your registered device.",
+                        effectiveRewardThreshold,
+                        false);
+            }
             return rejectForUnregisteredDevice(hotelId, token, ip, userAgent, effectiveRewardThreshold);
         }
-        log.debug("Resolved scan customerId={} hotelId={}", customer.getId(), hotelId);
+
+        if (isBlank(fullName) || isBlank(phoneNumber)) {
+            return rejectIdentityValidation(
+                    customer.getId(),
+                    hotelId,
+                    token,
+                    ip,
+                    userAgent,
+                    RejectionReason.MISSING_VALIDATION_DETAILS,
+                    "Please enter your registered name and phone number to validate your scan.",
+                    effectiveRewardThreshold,
+                    false);
+        }
+
+        if (!customerService.matchesPhoneNumber(customer, phoneNumber)) {
+            return rejectIdentityValidation(
+                    customer.getId(),
+                    hotelId,
+                    token,
+                    ip,
+                    userAgent,
+                    RejectionReason.DEVICE_PHONE_MISMATCH,
+                    "The registered device and the phone number you entered do not match.",
+                    effectiveRewardThreshold,
+                    true);
+        }
+
+        if (!customerService.matchesFullName(customer, fullName)) {
+            return rejectIdentityValidation(
+                    customer.getId(),
+                    hotelId,
+                    token,
+                    ip,
+                    userAgent,
+                    RejectionReason.DEVICE_NAME_MISMATCH,
+                    "The registered device and the name you entered do not match.",
+                    effectiveRewardThreshold,
+                    true);
+        }
+
+        log.debug("Resolved and validated scan customerId={} hotelId={}", customer.getId(), hotelId);
 
         CustomerHotelProgress progress = customerHotelProgressRepository.findByCustomerIdAndHotelId(customer.getId(),
                 hotelId);
@@ -169,7 +222,7 @@ public class ScanService {
                     null,
                     reward.getId(),
                     null,
-                    "Confirm to claim your free Cocktail reward.");
+                    "Confirm to claim your free Marathon Klassics Cocktail reward.");
         }
 
         logScanHistory(customer.getId(), hotelId, token, ip, userAgent, true, null, false);
@@ -276,6 +329,31 @@ public class ScanService {
                 null,
                 null,
                 "Please register your username and phone number before scanning.");
+    }
+
+    private ScanResponse rejectIdentityValidation(
+            Integer customerId,
+            Integer hotelId,
+            String token,
+            String ip,
+            String userAgent,
+            RejectionReason rejectionReason,
+            String message,
+            int effectiveRewardThreshold,
+            boolean checkSuspicious) {
+        boolean suspicious = checkSuspicious && customerId != null
+                && isSuspiciousViolation(customerId, hotelId, rejectionReason);
+        log.warn("Scan identity validation rejected customerId={} hotelId={} reason={} suspicious={}",
+                customerId, hotelId, rejectionReason, suspicious);
+        logScanHistory(customerId, hotelId, token, ip, userAgent, false, rejectionReason, suspicious);
+        return new ScanResponse(
+                "rejected",
+                0,
+                effectiveRewardThreshold,
+                rejectionReason.name(),
+                null,
+                null,
+                message);
     }
 
     private ScanResponse requireRewardConfirmation(

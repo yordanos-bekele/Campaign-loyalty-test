@@ -62,7 +62,7 @@ class ScanServiceTest {
     void rejectsInvalidTokenAndLogsFailedScan() {
         when(qrTokenRepository.findByToken("missing")).thenReturn(null);
 
-        ScanResponse response = scanService.scan("device-1", "missing", "127.0.0.1", "JUnit");
+        ScanResponse response = scanService.scan("device-1", "missing", "John Doe", "0911223344", "127.0.0.1", "JUnit");
 
         assertEquals("rejected", response.getStatus());
         assertEquals("INVALID_OR_EXPIRED_TOKEN", response.getReason());
@@ -80,7 +80,7 @@ class ScanServiceTest {
 
     @Test
     void rejectsMissingTokenBeforeLookup() {
-        ScanResponse response = scanService.scan("device-1", " ", "127.0.0.1", "JUnit");
+        ScanResponse response = scanService.scan("device-1", " ", "John Doe", "0911223344", "127.0.0.1", "JUnit");
 
         assertEquals("rejected", response.getStatus());
         assertEquals("INVALID_OR_EXPIRED_TOKEN", response.getReason());
@@ -95,7 +95,7 @@ class ScanServiceTest {
         when(qrTokenRepository.findByToken("active-token")).thenReturn(qrToken);
         when(hotelRepository.findById(qrToken.getHotelId())).thenReturn(Optional.of(new Hotel()));
 
-        ScanResponse response = scanService.scan(" ", "active-token", "127.0.0.1", "JUnit");
+        ScanResponse response = scanService.scan(" ", "active-token", "John Doe", "0911223344", "127.0.0.1", "JUnit");
 
         assertEquals("rejected", response.getStatus());
         assertEquals("INVALID_OR_EXPIRED_TOKEN", response.getReason());
@@ -110,8 +110,9 @@ class ScanServiceTest {
         when(qrTokenRepository.findByToken("active-token")).thenReturn(qrToken);
         when(hotelRepository.findById(qrToken.getHotelId())).thenReturn(Optional.of(new Hotel()));
         when(customerService.getRegisteredCustomerByDeviceId("device-1")).thenReturn(null);
+        when(customerService.findRegisteredCustomerByPhoneNumber("0911223344")).thenReturn(null);
 
-        ScanResponse response = scanService.scan("device-1", "active-token", "127.0.0.1", "JUnit");
+        ScanResponse response = scanService.scan("device-1", "active-token", "John Doe", "0911223344", "127.0.0.1", "JUnit");
 
         assertEquals("rejected", response.getStatus());
         assertEquals("UNREGISTERED_DEVICE", response.getReason());
@@ -132,6 +133,93 @@ class ScanServiceTest {
     }
 
     @Test
+    void rejectsUnregisteredDeviceWhenEnteredPhoneBelongsToAnotherDevice() {
+        QrToken qrToken = createToken(99, LocalDateTime.now().plusMinutes(5));
+        Customer otherCustomer = createCustomer(22, "device-2", "Jane Doe", "0922334455");
+
+        when(qrTokenRepository.findByToken("active-token")).thenReturn(qrToken);
+        when(hotelRepository.findById(qrToken.getHotelId())).thenReturn(Optional.of(new Hotel()));
+        when(customerService.getRegisteredCustomerByDeviceId("device-1")).thenReturn(null);
+        when(customerService.findRegisteredCustomerByPhoneNumber("0922334455")).thenReturn(otherCustomer);
+
+        ScanResponse response = scanService.scan("device-1", "active-token", "Jane Doe", "0922334455", "127.0.0.1", "JUnit");
+
+        assertEquals("rejected", response.getStatus());
+        assertEquals("DEVICE_PHONE_MISMATCH", response.getReason());
+        assertEquals("This phone number is already registered to a different device. Please scan from your registered device.",
+                response.getMessage());
+        verify(customerHotelProgressRepository, never()).findByCustomerIdAndHotelId(any(), any());
+        verify(customerHotelProgressRepository, never()).save(any(CustomerHotelProgress.class));
+
+        ArgumentCaptor<ScanHistory> historyCaptor = ArgumentCaptor.forClass(ScanHistory.class);
+        verify(scanHistoryRepository).save(historyCaptor.capture());
+        assertNull(historyCaptor.getValue().getCustomerId());
+        assertEquals(RejectionReason.DEVICE_PHONE_MISMATCH, historyCaptor.getValue().getRejectionReason());
+    }
+
+    @Test
+    void rejectsRegisteredDeviceWhenPhoneDoesNotMatchRegisteredPhone() {
+        Customer customer = createCustomer(10);
+        QrToken qrToken = createToken(99, LocalDateTime.now().plusMinutes(5));
+
+        when(qrTokenRepository.findByToken("active-token")).thenReturn(qrToken);
+        when(hotelRepository.findById(qrToken.getHotelId())).thenReturn(Optional.of(new Hotel()));
+        when(customerService.getRegisteredCustomerByDeviceId("device-1")).thenReturn(customer);
+        when(customerService.matchesPhoneNumber(customer, "0999887766")).thenReturn(false);
+
+        ScanResponse response = scanService.scan("device-1", "active-token", "John Doe", "0999887766", "127.0.0.1", "JUnit");
+
+        assertEquals("rejected", response.getStatus());
+        assertEquals("DEVICE_PHONE_MISMATCH", response.getReason());
+        assertEquals("The registered device and the phone number you entered do not match.", response.getMessage());
+        assertEquals(0, response.getCurrentCount());
+
+        verify(customerHotelProgressRepository, never()).findByCustomerIdAndHotelId(any(), any());
+        verify(customerHotelProgressRepository, never()).save(any(CustomerHotelProgress.class));
+
+        ArgumentCaptor<ScanHistory> historyCaptor = ArgumentCaptor.forClass(ScanHistory.class);
+        verify(scanHistoryRepository).save(historyCaptor.capture());
+        assertEquals(customer.getId(), historyCaptor.getValue().getCustomerId());
+        assertEquals(RejectionReason.DEVICE_PHONE_MISMATCH, historyCaptor.getValue().getRejectionReason());
+    }
+
+    @Test
+    void rejectsRegisteredDeviceWhenNameDoesNotMatchRegisteredName() {
+        Customer customer = createCustomer(10);
+        QrToken qrToken = createToken(99, LocalDateTime.now().plusMinutes(5));
+
+        when(qrTokenRepository.findByToken("active-token")).thenReturn(qrToken);
+        when(hotelRepository.findById(qrToken.getHotelId())).thenReturn(Optional.of(new Hotel()));
+        when(customerService.getRegisteredCustomerByDeviceId("device-1")).thenReturn(customer);
+        when(customerService.matchesPhoneNumber(customer, "0911223344")).thenReturn(true);
+        when(customerService.matchesFullName(customer, "Wrong Name")).thenReturn(false);
+
+        ScanResponse response = scanService.scan("device-1", "active-token", "Wrong Name", "0911223344", "127.0.0.1", "JUnit");
+
+        assertEquals("rejected", response.getStatus());
+        assertEquals("DEVICE_NAME_MISMATCH", response.getReason());
+        assertEquals("The registered device and the name you entered do not match.", response.getMessage());
+        verify(customerHotelProgressRepository, never()).findByCustomerIdAndHotelId(any(), any());
+        verify(customerHotelProgressRepository, never()).save(any(CustomerHotelProgress.class));
+    }
+
+    @Test
+    void rejectsRegisteredDeviceWhenValidationDetailsMissing() {
+        Customer customer = createCustomer(10);
+        QrToken qrToken = createToken(99, LocalDateTime.now().plusMinutes(5));
+
+        when(qrTokenRepository.findByToken("active-token")).thenReturn(qrToken);
+        when(hotelRepository.findById(qrToken.getHotelId())).thenReturn(Optional.of(new Hotel()));
+        when(customerService.getRegisteredCustomerByDeviceId("device-1")).thenReturn(customer);
+
+        ScanResponse response = scanService.scan("device-1", "active-token", " ", "0911223344", "127.0.0.1", "JUnit");
+
+        assertEquals("rejected", response.getStatus());
+        assertEquals("MISSING_VALIDATION_DETAILS", response.getReason());
+        verify(customerHotelProgressRepository, never()).findByCustomerIdAndHotelId(any(), any());
+    }
+
+    @Test
     void rejectsTooFrequentScanWithoutUpdatingProgress() {
         Customer customer = createCustomer(10);
         QrToken qrToken = createToken(99, LocalDateTime.now().plusMinutes(5));
@@ -140,7 +228,7 @@ class ScanServiceTest {
 
         when(qrTokenRepository.findByToken("active-token")).thenReturn(qrToken);
         when(hotelRepository.findById(qrToken.getHotelId())).thenReturn(Optional.of(new Hotel()));
-        when(customerService.getRegisteredCustomerByDeviceId("device-1")).thenReturn(customer);
+        stubValidCustomerIdentity(customer);
         when(customerHotelProgressRepository.findByCustomerIdAndHotelId(customer.getId(), qrToken.getHotelId()))
                 .thenReturn(progress);
         when(scanHistoryRepository.countByCustomerIdAndHotelIdAndValidFalseAndScannedAtAfter(eq(customer.getId()),
@@ -149,7 +237,7 @@ class ScanServiceTest {
                 eq(customer.getId()), eq(qrToken.getHotelId()), eq(RejectionReason.MIN_TIME_NOT_REACHED),
                 any(LocalDateTime.class))).thenReturn(0L);
 
-        ScanResponse response = scanService.scan("device-1", "active-token", "127.0.0.1", "JUnit");
+        ScanResponse response = scanService.scan("device-1", "active-token", "John Doe", "0911223344", "127.0.0.1", "JUnit");
 
         assertEquals("rejected", response.getStatus());
         assertEquals("MIN_TIME_NOT_REACHED", response.getReason());
@@ -169,7 +257,7 @@ class ScanServiceTest {
 
         when(qrTokenRepository.findByToken("active-token")).thenReturn(qrToken);
         when(hotelRepository.findById(qrToken.getHotelId())).thenReturn(Optional.of(new Hotel()));
-        when(customerService.getRegisteredCustomerByDeviceId("device-1")).thenReturn(customer);
+        stubValidCustomerIdentity(customer);
         when(customerHotelProgressRepository.findByCustomerIdAndHotelId(customer.getId(), qrToken.getHotelId()))
                 .thenReturn(progress);
         when(scanHistoryRepository.countByCustomerIdAndHotelIdAndValidFalseAndScannedAtAfter(eq(customer.getId()),
@@ -178,7 +266,7 @@ class ScanServiceTest {
                 eq(customer.getId()), eq(qrToken.getHotelId()), eq(RejectionReason.DAILY_LIMIT_REACHED),
                 any(LocalDateTime.class))).thenReturn(0L);
 
-        ScanResponse response = scanService.scan("device-1", "active-token", "127.0.0.1", "JUnit");
+        ScanResponse response = scanService.scan("device-1", "active-token", "John Doe", "0911223344", "127.0.0.1", "JUnit");
 
         assertEquals("rejected", response.getStatus());
         assertEquals("DAILY_LIMIT_REACHED", response.getReason());
@@ -198,14 +286,14 @@ class ScanServiceTest {
 
         when(qrTokenRepository.findByToken("active-token")).thenReturn(qrToken);
         when(hotelRepository.findById(qrToken.getHotelId())).thenReturn(Optional.of(new Hotel()));
-        when(customerService.getRegisteredCustomerByDeviceId("device-1")).thenReturn(customer);
+        stubValidCustomerIdentity(customer);
         when(customerHotelProgressRepository.findByCustomerIdAndHotelId(customer.getId(), qrToken.getHotelId()))
                 .thenReturn(progress);
         when(customerHotelProgressRepository.save(any(CustomerHotelProgress.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         when(rewardService.createPendingReward(customer.getId(), qrToken.getHotelId())).thenReturn(reward);
 
-        ScanResponse response = scanService.scan("device-1", "active-token", "127.0.0.1", "JUnit");
+        ScanResponse response = scanService.scan("device-1", "active-token", "John Doe", "0911223344", "127.0.0.1", "JUnit");
 
         assertEquals("confirmation_required", response.getStatus());
         assertEquals("Confirm to claim your free Marathon Klassics Cocktail reward.", response.getMessage());
@@ -260,13 +348,13 @@ class ScanServiceTest {
 
         when(qrTokenRepository.findByToken("active-token")).thenReturn(qrToken);
         when(hotelRepository.findById(qrToken.getHotelId())).thenReturn(Optional.of(new Hotel()));
-        when(customerService.getRegisteredCustomerByDeviceId("device-1")).thenReturn(customer);
+        stubValidCustomerIdentity(customer);
         when(customerHotelProgressRepository.findByCustomerIdAndHotelId(customer.getId(), qrToken.getHotelId()))
                 .thenReturn(null);
         when(customerHotelProgressRepository.save(any(CustomerHotelProgress.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        ScanResponse response = scanService.scan("device-1", "active-token", "127.0.0.1", "JUnit");
+        ScanResponse response = scanService.scan("device-1", "active-token", "John Doe", "0911223344", "127.0.0.1", "JUnit");
 
         assertEquals("success", response.getStatus());
         assertEquals("Scan successful", response.getMessage());
@@ -291,13 +379,13 @@ class ScanServiceTest {
 
         when(qrTokenRepository.findByToken("active-token")).thenReturn(qrToken);
         when(hotelRepository.findById(qrToken.getHotelId())).thenReturn(Optional.of(new Hotel()));
-        when(customerService.getRegisteredCustomerByDeviceId("device-1")).thenReturn(customer);
+        stubValidCustomerIdentity(customer);
         when(customerHotelProgressRepository.findByCustomerIdAndHotelId(customer.getId(), qrToken.getHotelId()))
                 .thenReturn(progress);
         when(scanHistoryRepository.countByCustomerIdAndHotelIdAndValidFalseAndScannedAtAfter(eq(customer.getId()),
                 eq(qrToken.getHotelId()), any(LocalDateTime.class))).thenReturn(2L);
 
-        ScanResponse response = scanService.scan("device-1", "active-token", "127.0.0.1", "JUnit");
+        ScanResponse response = scanService.scan("device-1", "active-token", "John Doe", "0911223344", "127.0.0.1", "JUnit");
 
         assertEquals("rejected", response.getStatus());
 
@@ -309,10 +397,23 @@ class ScanServiceTest {
                         any());
     }
 
+    private void stubValidCustomerIdentity(Customer customer) {
+        when(customerService.getRegisteredCustomerByDeviceId(customer.getDeviceId())).thenReturn(customer);
+        when(customerService.matchesPhoneNumber(customer, customer.getPhoneNumber())).thenReturn(true);
+        when(customerService.matchesFullName(customer, customer.getFullName())).thenReturn(true);
+    }
+
     private Customer createCustomer(Integer id) {
+        return createCustomer(id, "device-1", "John Doe", "0911223344");
+    }
+
+    private Customer createCustomer(Integer id, String deviceId, String fullName, String phoneNumber) {
         Customer customer = new Customer();
         customer.setId(id);
-        customer.setDeviceId("device-1");
+        customer.setDeviceId(deviceId);
+        customer.setFullName(fullName);
+        customer.setPhoneNumber(phoneNumber);
+        customer.setRegisteredAt(LocalDateTime.now().minusDays(1));
         return customer;
     }
 

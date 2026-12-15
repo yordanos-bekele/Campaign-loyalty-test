@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { confirmReward, linkDeviceByPhone, scanQr } from '../services/api';
+import { confirmReward, scanQr } from '../services/api';
 import vodkaBottle from '../assets/Vodka_bottel.png';
 import ginBottle from '../assets/Gin_bottel.png';
 
@@ -86,82 +86,68 @@ function Spinner() {
   );
 }
 
-/* ─── phone bottom-sheet modal ───────────────────────────────── */
+/* ─── identity validation form ───────────────────────────────── */
 
-function PhoneSheet({ open, busy, error, onSubmit, onNewUser }) {
-  const [phone, setPhone] = useState('');
-  const inputRef = useRef(null);
+function ScanValidationForm({
+  fullName,
+  phoneNumber,
+  busy,
+  error,
+  onChangeFullName,
+  onChangePhoneNumber,
+  onSubmit,
+  onRegister,
+}) {
+  const nameInputRef = useRef(null);
 
   useEffect(() => {
-    if (open && inputRef.current) {
-      setTimeout(() => inputRef.current?.focus(), 300);
+    if (nameInputRef.current) {
+      setTimeout(() => nameInputRef.current?.focus(), 150);
     }
-  }, [open]);
+  }, []);
 
-  if (!open) return null;
+  const canSubmit = !busy && fullName.trim().length > 0 && phoneNumber.trim().length > 0;
 
   return (
-    <>
-      {/* backdrop */}
-      <div
-        className="fixed inset-0 z-40"
-        style={{ background: 'rgba(0,0,0,0.5)' }}
-        aria-hidden="true"
-      />
-
-      {/* sheet */}
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="sheet-title"
-        className="fixed bottom-0 left-0 right-0 z-50 bg-background border-t border-border"
-        style={{
-          borderTopLeftRadius: 20,
-          borderTopRightRadius: 20,
-          padding: '28px 24px 40px',
-          animation: 'slideUp 0.3s cubic-bezier(0.4,0,0.2,1)',
-        }}
-      >
-        {/* drag handle */}
-        <div
-          className="mx-auto bg-border"
-          style={{ width: 40, height: 4, borderRadius: 99, marginBottom: 24 }}
-          aria-hidden="true"
-        />
-
-        <p className="text-2xl mb-2" aria-hidden="true">📱</p>
-        <h2
-          id="sheet-title"
-          className="text-xl font-extrabold font-display uppercase tracking-wide text-foreground mb-2"
-        >
-          Enter your phone number
-        </h2>
-        <p className="text-muted-foreground text-sm leading-relaxed mb-6">
-          We need this to find your account and count this visit towards your free Marathon Klassics Cocktail.
+    <div className="w-full max-w-sm border border-border bg-card p-6 sm:p-8 flex flex-col gap-5">
+      <div className="text-center space-y-2">
+        <span className="brand-eyebrow">Identity Verification</span>
+        <h1 className="text-2xl font-extrabold font-display uppercase tracking-wide text-foreground leading-tight">
+          Verify Your Visit
+        </h1>
+        <p className="text-muted-foreground text-sm leading-relaxed">
+          Enter the name and phone number registered on this device to count your scan.
         </p>
+      </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSubmit(phone);
-          }}
-          className="grid gap-4"
-        >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit();
+        }}
+        className="grid gap-4"
+      >
+        <div className="grid gap-1.5 text-left">
+          <label
+            htmlFor="scan-full-name"
+            className="text-xs font-bold uppercase tracking-wider text-muted-foreground"
+          >
+            Name / Username
+          </label>
           <input
-            ref={inputRef}
-            id="sheet-phone"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            placeholder="+251 9xx xxx xxx"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            ref={nameInputRef}
+            id="scan-full-name"
+            type="text"
+            autoComplete="name"
+            placeholder="Your registered name"
+            value={fullName}
+            onChange={(e) => onChangeFullName(e.target.value)}
             required
             disabled={busy}
             style={{
-              height: 56,
-              fontSize: 18,
-              padding: '0 16px',
+              height: 52,
+              fontSize: 16,
+              padding: '0 14px',
               border: '1.5px solid hsl(var(--border))',
               borderRadius: 0,
               background: 'hsl(var(--background))',
@@ -171,85 +157,103 @@ function PhoneSheet({ open, busy, error, onSubmit, onNewUser }) {
               boxSizing: 'border-box',
             }}
           />
+        </div>
 
-          {error && (
-            <p
-              role="alert"
-              className="text-sm text-center"
-              style={{ color: 'hsl(var(--destructive))' }}
-            >
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={busy || !phone.trim()}
-            style={{
-              height: 56,
-              fontSize: 16,
-              fontWeight: 700,
-              letterSpacing: '0.05em',
-              textTransform: 'uppercase',
-              background: busy || !phone.trim()
-                ? 'hsl(var(--muted))'
-                : 'hsl(var(--primary))',
-              color: busy || !phone.trim()
-                ? 'hsl(var(--muted-foreground))'
-                : 'hsl(var(--primary-foreground))',
-              border: 'none',
-              borderRadius: 0,
-              cursor: busy || !phone.trim() ? 'not-allowed' : 'pointer',
-              transition: 'background 0.2s',
-            }}
+        <div className="grid gap-1.5 text-left">
+          <label
+            htmlFor="scan-phone-number"
+            className="text-xs font-bold uppercase tracking-wider text-muted-foreground"
           >
-            {busy ? 'Checking…' : 'Continue'}
-          </button>
-        </form>
+            Phone Number
+          </label>
+          <input
+            id="scan-phone-number"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="+251 9xx xxx xxx"
+            value={phoneNumber}
+            onChange={(e) => onChangePhoneNumber(e.target.value)}
+            required
+            disabled={busy}
+            style={{
+              height: 52,
+              fontSize: 16,
+              padding: '0 14px',
+              border: '1.5px solid hsl(var(--border))',
+              borderRadius: 0,
+              background: 'hsl(var(--background))',
+              color: 'hsl(var(--foreground))',
+              width: '100%',
+              outline: 'none',
+              boxSizing: 'border-box',
+            }}
+          />
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="border border-red-600/60 bg-red-950/30 px-3 py-2.5 text-sm font-medium text-red-400 text-center"
+          >
+            {error}
+          </div>
+        )}
 
         <button
-          type="button"
-          onClick={onNewUser}
-          style={{
-            marginTop: 20,
-            display: 'block',
-            width: '100%',
-            textAlign: 'center',
-            fontSize: 14,
-            color: 'hsl(var(--muted-foreground))',
-            background: 'none',
-            border: 'none',
-            cursor: 'pointer',
-            textDecoration: 'underline',
-            textUnderlineOffset: 3,
-          }}
+          type="submit"
+          disabled={!canSubmit}
+          style={primaryButtonStyle(!canSubmit)}
         >
-          First time here? Sign up →
+          {busy ? 'Validating…' : 'Verify & Count Visit'}
         </button>
-      </div>
-    </>
+      </form>
+
+      <button
+        type="button"
+        onClick={onRegister}
+        style={{
+          display: 'block',
+          width: '100%',
+          textAlign: 'center',
+          fontSize: 14,
+          color: 'hsl(var(--muted-foreground))',
+          background: 'none',
+          border: 'none',
+          cursor: 'pointer',
+          textDecoration: 'underline',
+          textUnderlineOffset: 3,
+        }}
+      >
+        First time here? Register this device →
+      </button>
+    </div>
   );
 }
 
 /* ─── main component ─────────────────────────────────────────── */
 
+const IDENTITY_REJECTION_REASONS = new Set([
+  'DEVICE_PHONE_MISMATCH',
+  'DEVICE_NAME_MISMATCH',
+  'MISSING_VALIDATION_DETAILS',
+]);
+
 function ScanPage({ hotelId, initialToken }) {
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [fatalError, setFatalError] = useState('');
-  const hasAutoSubmitted = useRef(false);
-
-  // Phone-sheet state
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [linkBusy, setLinkBusy] = useState(false);
-  const [linkError, setLinkError] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [validationError, setValidationError] = useState('');
 
   /* ── reset whenever token changes ── */
   useEffect(() => {
     setResult(null);
-    setFatalError('');
-    setSheetOpen(false);
-    hasAutoSubmitted.current = false;
+    setFatalError(!initialToken ? 'noToken' : '');
+    setFullName('');
+    setPhoneNumber('');
+    setValidationError('');
   }, [initialToken]);
 
   /* ── scan ── */
@@ -260,45 +264,23 @@ function ScanPage({ hotelId, initialToken }) {
     }
     setBusy(true);
     setFatalError('');
+    setValidationError('');
     try {
-      const response = await scanQr({ token });
-      setResult(response);
-      // auto-open sheet on unregistered device
-      if (response?.status === 'rejected' && response?.reason === 'UNREGISTERED_DEVICE') {
-        setSheetOpen(true);
+      const response = await scanQr({
+        token,
+        fullName: fullName.trim(),
+        phoneNumber: phoneNumber.trim(),
+      });
+      if (response?.status === 'rejected' && IDENTITY_REJECTION_REASONS.has(response?.reason)) {
+        setResult(null);
+        setValidationError(response?.message || 'The entered details do not match this registered device.');
+        return;
       }
+      setResult(response);
     } catch {
       setFatalError('network');
     } finally {
       setBusy(false);
-    }
-  };
-
-  /* ── auto-submit on mount ── */
-  useEffect(() => {
-    if (!initialToken || hasAutoSubmitted.current) return;
-    hasAutoSubmitted.current = true;
-    submitScan(initialToken);
-  }, [initialToken]);
-
-  /* ── phone-link handler ── */
-  const handleLinkPhone = async (phone) => {
-    setLinkBusy(true);
-    setLinkError('');
-    try {
-      await linkDeviceByPhone(phone);
-      setSheetOpen(false);
-      setResult(null);
-      await submitScan(initialToken);
-    } catch (err) {
-      const msg = err?.response?.data;
-      if (typeof msg === 'string' && msg.includes('No registered customer')) {
-        setLinkError('We could not find an account with that number. Please double-check and try again.');
-      } else {
-        setLinkError('Something went wrong. Please try again.');
-      }
-    } finally {
-      setLinkBusy(false);
     }
   };
 
@@ -333,18 +315,6 @@ function ScanPage({ hotelId, initialToken }) {
 
   /* ─── page states ───────────────────────────────────────────── */
 
-  // Loading / processing
-  if (busy && !result) {
-    return (
-      <MobilePage>
-        <div className="flex flex-col items-center gap-6 text-center">
-          <Spinner />
-          <p className="text-lg font-semibold text-muted-foreground">Checking your visit…</p>
-        </div>
-      </MobilePage>
-    );
-  }
-
   // Fatal: no token
   if (fatalError === 'noToken') {
     return (
@@ -372,14 +342,25 @@ function ScanPage({ hotelId, initialToken }) {
     );
   }
 
-  // Waiting (no token yet)
-  if (!result && !busy) {
+  // Identity validation prompt before counting scan
+  if (!result) {
     return (
       <MobilePage>
-        <StatusScreen
-          emoji="🔍"
-          title="Waiting…"
-          subtitle="Scan the QR code at the hotel to get started."
+        <ScanValidationForm
+          fullName={fullName}
+          phoneNumber={phoneNumber}
+          busy={busy}
+          error={validationError}
+          onChangeFullName={(val) => {
+            setFullName(val);
+            if (validationError) setValidationError('');
+          }}
+          onChangePhoneNumber={(val) => {
+            setPhoneNumber(val);
+            if (validationError) setValidationError('');
+          }}
+          onSubmit={() => submitScan(initialToken)}
+          onRegister={() => { window.location.href = '/register'; }}
         />
       </MobilePage>
     );
@@ -459,45 +440,41 @@ function ScanPage({ hotelId, initialToken }) {
     );
   }
 
-  // ── UNREGISTERED (phone sheet handles recovery) ──
+  // ── UNREGISTERED ──
   if (isUnregistered) {
     return (
       <MobilePage>
         <div className="flex flex-col items-center text-center gap-6">
           <span style={{ fontSize: 56 }} aria-label="Phone">📋</span>
           <h1 className="text-2xl font-extrabold font-display uppercase tracking-wide text-foreground leading-tight">
-            We need your phone number
+            Device Not Registered
           </h1>
           <p className="text-muted-foreground text-base max-w-xs leading-relaxed">
-            Enter the number you used when you first signed up so we can count this visit.
+            {result?.message || 'Please register your name and phone number on this device before scanning.'}
           </p>
           <button
             type="button"
-            onClick={() => setSheetOpen(true)}
+            onClick={() => { window.location.href = '/register'; }}
             style={primaryButtonStyle(false)}
           >
-            Enter my number
+            Register This Device
           </button>
-          <a
-            href="/register"
+          <button
+            type="button"
+            onClick={() => setResult(null)}
             style={{
               fontSize: 14,
               color: 'hsl(var(--muted-foreground))',
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
               textDecoration: 'underline',
               textUnderlineOffset: 3,
             }}
           >
-            First time here? Sign up
-          </a>
+            Back to verification
+          </button>
         </div>
-
-        <PhoneSheet
-          open={sheetOpen}
-          busy={linkBusy}
-          error={linkError}
-          onSubmit={handleLinkPhone}
-          onNewUser={() => { window.location.href = '/register'; }}
-        />
       </MobilePage>
     );
   }

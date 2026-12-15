@@ -82,11 +82,11 @@ public class CustomerController {
 
     @PostMapping("/link-device")
     @Operation(
-            summary = "Link this device to an existing customer account via phone number",
-            description = "Finds a registered customer by phone number and updates their device ID to the caller's current device ID. Use this when a user registered on one browser (e.g. Telegram WebView) and is now scanning from a different browser (e.g. Safari).",
+            summary = "Link an unbound customer account to this device via phone number",
+            description = "Links an unbound registered customer account (where no device ID is set yet) to the caller's device ID. Rejects if the phone number is already registered to a different device.",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Device linked successfully"),
-                    @ApiResponse(responseCode = "400", description = "Phone number not found or device already linked", content = @Content(schema = @Schema(implementation = String.class)))
+                    @ApiResponse(responseCode = "400", description = "Phone number not found or already bound to another device", content = @Content(schema = @Schema(implementation = String.class)))
             }
     )
     public ResponseEntity<LoyalCustomerDto> linkDevice(

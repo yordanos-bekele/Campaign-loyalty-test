@@ -29,21 +29,27 @@ public class ScanController {
         private final ScanService scanService;
 
         @PostMapping
-        @Operation(summary = "Submit a QR scan", description = "Validates a QR token, applies scan limits, updates customer progress, and awards a reward on the 10th valid scan.", responses = {
+        @Operation(summary = "Submit a QR scan", description = "Validates a QR token along with bound customer identity (device ID, full name, and phone number), applies scan limits, updates customer progress, and awards a reward on the 10th valid scan.", responses = {
                         @ApiResponse(responseCode = "200", description = "Scan processed successfully"),
                         @ApiResponse(responseCode = "400", description = "Invalid request or missing device identifier", content = @Content(schema = @Schema(implementation = String.class)))
         })
         public ResponseEntity<ScanResponse> scan(
                         @Parameter(description = "Unique device identifier stored as a cookie", example = "device-1") @CookieValue(value = "device_id", required = false) String cookieDeviceId,
                         @RequestHeader(value = "X-Device-Id", required = false) String headerDeviceId,
-                        @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "QR token payload", required = true, content = @Content(schema = @Schema(implementation = ScanRequest.class), examples = {
-                                        @ExampleObject(name = "Valid request", value = "{\"token\":\"7e8f6a18-3c35-4a69-b5e5-970ca8e19e66\"}")
+                        @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "QR token and customer identity payload", required = true, content = @Content(schema = @Schema(implementation = ScanRequest.class), examples = {
+                                        @ExampleObject(name = "Valid request", value = "{\"token\":\"7e8f6a18-3c35-4a69-b5e5-970ca8e19e66\",\"fullName\":\"Abebe Kebede\",\"phoneNumber\":\"0911223344\"}")
                         })) @Valid @RequestBody ScanRequest request,
                         HttpServletRequest httpRequest) {
                 String deviceId = resolveDeviceId(cookieDeviceId, headerDeviceId);
                 String ip = httpRequest.getRemoteAddr();
                 String userAgent = httpRequest.getHeader("User-Agent");
-                ScanResponse response = scanService.scan(deviceId, request.getToken(), ip, userAgent);
+                ScanResponse response = scanService.scan(
+                                deviceId,
+                                request.getToken(),
+                                request.getFullName(),
+                                request.getPhoneNumber(),
+                                ip,
+                                userAgent);
                 return ResponseEntity.ok(response);
         }
 
