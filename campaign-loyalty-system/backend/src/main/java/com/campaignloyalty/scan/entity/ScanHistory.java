@@ -12,13 +12,13 @@ public class ScanHistory {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private Integer id;
 
     @Column(name = "customer_id")
-    private Long customerId;
+    private Integer customerId;
 
     @Column(name = "hotel_id")
-    private Long hotelId;
+    private Integer hotelId;
 
     @Column(name = "qr_token")
     private String qrToken;
@@ -34,8 +34,11 @@ public class ScanHistory {
 
     private boolean valid;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "reject_reason")
-    private String rejectReason;
+    private RejectionReason rejectionReason;
+
+    private boolean suspicious;
 
     @PrePersist
     protected void onCreate() {

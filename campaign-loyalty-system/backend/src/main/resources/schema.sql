@@ -8,6 +8,7 @@ CREATE TABLE hotel (
     id SERIAL PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     location VARCHAR(255),
+    password VARCHAR(255) NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -27,8 +28,8 @@ CREATE TABLE customer (
 
 CREATE TABLE scan_history (
     id SERIAL PRIMARY KEY,
-    customer_id INT NOT NULL REFERENCES customer(id),
-    hotel_id INT NOT NULL REFERENCES hotel(id),
+    customer_id INT REFERENCES customer(id),
+    hotel_id INT REFERENCES hotel(id),
     qr_token VARCHAR(255),
     scanned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     ip_address VARCHAR(45),

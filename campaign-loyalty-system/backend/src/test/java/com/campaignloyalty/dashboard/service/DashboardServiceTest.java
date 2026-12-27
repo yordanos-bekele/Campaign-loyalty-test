@@ -1,7 +1,9 @@
 package com.campaignloyalty.dashboard.service;
 
+import com.campaignloyalty.customer.repository.CustomerRepository;
 import com.campaignloyalty.dashboard.dto.HotelStatsDto;
 import com.campaignloyalty.dashboard.dto.OverallStatsDto;
+import com.campaignloyalty.hotel.service.HotelService;
 import com.campaignloyalty.reward.repository.RewardRepository;
 import com.campaignloyalty.scan.repository.ScanHistoryRepository;
 import org.junit.jupiter.api.Test;
@@ -28,35 +30,41 @@ class DashboardServiceTest {
     @Mock
     private RewardRepository rewardRepository;
 
+    @Mock
+    private HotelService hotelService;
+
+    @Mock
+    private CustomerRepository customerRepository;
+
     @InjectMocks
     private DashboardService dashboardService;
 
     @Test
     void returnsHotelStatsForToday() {
-        when(scanHistoryRepository.countByHotelIdAndScannedAtBetweenAndValid(eq(7L), any(LocalDateTime.class), any(LocalDateTime.class), eq(true)))
+        when(scanHistoryRepository.countByHotelIdAndScannedAtBetweenAndValid(eq(7), any(LocalDateTime.class), any(LocalDateTime.class), eq(true)))
                 .thenReturn(12L);
-        when(rewardRepository.countByHotelIdAndEarnedAtBetween(eq(7L), any(LocalDateTime.class), any(LocalDateTime.class)))
+        when(rewardRepository.countConfirmedByHotelIdAndEarnedAtBetween(eq(7), any(LocalDateTime.class), any(LocalDateTime.class)))
                 .thenReturn(3L);
-        when(scanHistoryRepository.countByHotelIdAndScannedAtBetweenAndValid(eq(7L), any(LocalDateTime.class), any(LocalDateTime.class), eq(false)))
+        when(scanHistoryRepository.countByHotelIdAndScannedAtBetweenAndSuspiciousTrue(eq(7), any(LocalDateTime.class), any(LocalDateTime.class)))
                 .thenReturn(2L);
 
-        HotelStatsDto stats = dashboardService.getHotelStats(7L);
+        HotelStatsDto stats = dashboardService.getHotelStats(7);
 
         assertEquals(12L, stats.getScansToday());
         assertEquals(3L, stats.getRewardsGiven());
         assertEquals(2L, stats.getSuspiciousScans());
-        verify(scanHistoryRepository).countByHotelIdAndScannedAtBetweenAndValid(eq(7L), eq(todayStart()), eq(todayEnd()), eq(true));
-        verify(rewardRepository).countByHotelIdAndEarnedAtBetween(eq(7L), eq(todayStart()), eq(todayEnd()));
-        verify(scanHistoryRepository).countByHotelIdAndScannedAtBetweenAndValid(eq(7L), eq(todayStart()), eq(todayEnd()), eq(false));
+        verify(scanHistoryRepository).countByHotelIdAndScannedAtBetweenAndValid(eq(7), eq(todayStart()), eq(todayEnd()), eq(true));
+        verify(rewardRepository).countConfirmedByHotelIdAndEarnedAtBetween(eq(7), eq(todayStart()), eq(todayEnd()));
+        verify(scanHistoryRepository).countByHotelIdAndScannedAtBetweenAndSuspiciousTrue(eq(7), eq(todayStart()), eq(todayEnd()));
     }
 
     @Test
     void returnsOverallStatsForToday() {
         when(scanHistoryRepository.countByScannedAtBetweenAndValid(any(LocalDateTime.class), any(LocalDateTime.class), eq(true)))
                 .thenReturn(40L);
-        when(rewardRepository.countByEarnedAtBetween(any(LocalDateTime.class), any(LocalDateTime.class)))
+        when(rewardRepository.countConfirmedByEarnedAtBetween(any(LocalDateTime.class), any(LocalDateTime.class)))
                 .thenReturn(9L);
-        when(scanHistoryRepository.countByScannedAtBetweenAndValid(any(LocalDateTime.class), any(LocalDateTime.class), eq(false)))
+        when(scanHistoryRepository.countByScannedAtBetweenAndSuspiciousTrue(any(LocalDateTime.class), any(LocalDateTime.class)))
                 .thenReturn(4L);
 
         OverallStatsDto stats = dashboardService.getOverallStats();
@@ -65,8 +73,8 @@ class DashboardServiceTest {
         assertEquals(9L, stats.getTotalRewardsGiven());
         assertEquals(4L, stats.getTotalSuspiciousScans());
         verify(scanHistoryRepository).countByScannedAtBetweenAndValid(eq(todayStart()), eq(todayEnd()), eq(true));
-        verify(rewardRepository).countByEarnedAtBetween(eq(todayStart()), eq(todayEnd()));
-        verify(scanHistoryRepository).countByScannedAtBetweenAndValid(eq(todayStart()), eq(todayEnd()), eq(false));
+        verify(rewardRepository).countConfirmedByEarnedAtBetween(eq(todayStart()), eq(todayEnd()));
+        verify(scanHistoryRepository).countByScannedAtBetweenAndSuspiciousTrue(eq(todayStart()), eq(todayEnd()));
     }
 
     private LocalDateTime todayStart() {
